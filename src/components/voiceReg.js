@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from "react";
-import { pipeline ,env} from "@xenova/transformers";
+import axios from "axios";
 
 
 const VoiceReg = (props)=>{
@@ -9,6 +9,9 @@ const VoiceReg = (props)=>{
     const [response,setResponse] = useState()
     const [generator, setGenerator] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [message,setMessage] = useState("")
+
+    const API_KEY = "1dgs6iiHsBAsZ42E9wIb17jfBicvdbj0tEzcwONI"
     let speech;
 
     if (window.webkitSpeechRecognition) {
@@ -20,21 +23,48 @@ const VoiceReg = (props)=>{
         speech = null;
     }
 
-    useEffect(() => {
-        const loadModel = async () => {
-          // Allow fetching model files remotely (from Hugging Face)
-          env.allowLocalModels = false;
-          env.allowRemoteModels = true;
-    
-          const gen = await pipeline(
-            "text2text-generation",
-            "Xenova/flan-t5-small"
+    const getAIResponse = async (text) => {
+        console.log('coming to AI api',text)
+        try {
+          const res = await axios.post(
+            "https://api.cohere.ai/v2/chat",
+            {
+              model: "command-a-03-2025", // free tier model
+              messages: [
+                {
+                  role: "user",
+                  content: text.trim(),
+                },
+              ],
+              max_tokens: 100,
+            },
+            {
+              headers: {
+                Authorization: `BEARER ${API_KEY}`,
+                "Content-Type": "application/json",
+              },
+            }
           );
-          setGenerator(()=>gen);
-        };
-    
-        loadModel();
-      }, []);
+      
+          const data = res.data;
+          console.log('response of API',data);
+      
+          if (data.message.content && data.message.content[0].text) {
+            setMessage(data.message.content[0].text);
+            speak(data.message.content[0].text);
+            // Optional: Speak it aloud
+            // const synth = window.speechSynthesis;
+            // const utter = new SpeechSynthesisUtterance(data.generations[0].text);
+            // synth.speak(utter);
+          } else {
+            setMessage("⚠️ No response from AI");
+          }
+        } catch (err) {
+          console.error(err);
+        //   setResponse("❌ Error fetching AI response");
+        }
+      };
+
     
     useEffect(() => {
         if (!speech) {
@@ -83,30 +113,26 @@ const VoiceReg = (props)=>{
     }, [voiceSearch]);
 
     const handleVoiceCommand = (command) => {
-        askAI(command)
-        // if (command.includes("time")) {
-        //   const now = new Date();
-        //   const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        //   speak(`The current time is ${timeString}`);
-        // } else if (command.includes("search") || command.includes("find") || command.includes("look for")) {
-        //   const query = command.replace(/search|find|look for/g, '').trim();
-        //   speak(`We are searching for ${query}`);
-        //   console.log("Triggering search for:", query);
-        //   // Call your actual search function here
-        // } else {
-        //   speak("Sorry, I didn't understand that.");
-        //}
+
+        getAIResponse(command)
+       
+        if (command.includes("time")) {
+          const now = new Date();
+          const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          setMessage(timeString)
+          speak(`The current time is ${timeString}`);
+        } else if (command.includes("search") || command.includes("find") || command.includes("look for")) {
+          const query = command.replace(/search|find|look for/g, '').trim();
+          setMessage(query)
+          speak(`We are searching for ${query}`);
+          console.log("Triggering search for:", query);
+          // Call your actual search function here
+        } else {
+          speak("Sorry, I didn't understand that.");
+        }
       };
 
-      const askAI = async (question) => {
-        console.log('gen',generator)
-        if (!generator) return;
-        const result = await generator(question, { max_length: 100 });
-        const reply = result && result[0] && result[0].generated_text || "I don't know.";
-        console.log('reply and response',result,reply)
-        setResponse(reply);
-        speak(reply);
-      };
+      
 
     useEffect(() => {
         if (voiceSearch && text) {
@@ -149,7 +175,7 @@ const VoiceReg = (props)=>{
     return (
         <div>
             <p>{text}</p>
-            <p>{response}</p>
+            <p>{message}</p>
             <div 
                 style={{marginTop: "6px", cursor: "pointer",display:'flex',justifyContent:'end',paddingRight:'20px'}}
                 onClick={()=>handleMicClick()}
